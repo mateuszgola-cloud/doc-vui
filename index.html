@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Đọc Vui — 5-Minute Southern Vietnamese Reading Trainer</title>
+  <meta name="description" content="A 5-minute daily Southern Vietnamese reading trainer for vowels, vowel blending, and karaoke read-along designed for heritage speakers.">
+  <meta name="theme-color" content="#D95D39">
+
+  <!-- PWA Manifest & Icons (all relative paths for GitHub Pages subpath support) -->
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
+
+  <!-- iOS Safari Standalone PWA Meta Tags -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Đọc Vui">
+
+  <!-- Crisp Vietnamese Diacritic Typography (graceful offline system fallback) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Bar -->
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand-group">
+          <img src="./icons/icon-192.png" alt="Đọc Vui logo" class="brand-logo" width="34" height="34">
+          <div class="brand-text">
+            <h1 class="brand-title">Đọc Vui</h1>
+            <p class="brand-sub">5-Min Southern Reader</p>
+          </div>
+        </div>
+
+        <div class="header-controls">
+          <div id="header-streak" class="streak-chip" aria-label="Daily streak">
+            <span aria-hidden="true">🔥</span>
+            <span id="header-streak-count">0</span>
+          </div>
+          <button
+            type="button"
+            id="speed-toggle-btn"
+            class="speed-toggle is-slow"
+            aria-label="Toggle playback speed between 0.7x and 1.0x"
+            title="Playback speed"
+          >0.7x</button>
+          <button
+            type="button"
+            id="info-guide-btn"
+            class="info-btn"
+            aria-label="Voice setup and installation instructions"
+            title="Voice & iPhone/Android Setup"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="10"></circle>
+              <line x1="12" y1="16" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 4-Tab Content -->
+    <main class="app-main" id="app-main">
+      <section id="panel-daily" class="tab-panel is-active" role="tabpanel" aria-labelledby="tab-btn-daily"></section>
+      <section id="panel-vowels" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-vowels"></section>
+      <section id="panel-blends" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-blends"></section>
+      <section id="panel-karaoke" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-karaoke"></section>
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" role="tablist" aria-label="Primary navigation">
+      <button type="button" id="tab-btn-daily" class="nav-btn is-active" data-tab="daily" role="tab" aria-selected="true" aria-controls="panel-daily">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"></circle>
+          <polyline points="12 7 12 12 15.5 14"></polyline>
+        </svg>
+        <span>5-Min Daily</span>
+      </button>
+
+      <button type="button" id="tab-btn-vowels" class="nav-btn" data-tab="vowels" role="tab" aria-selected="false" aria-controls="panel-vowels">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+          <path d="M9 10h6"></path>
+          <path d="M12 7v6"></path>
+        </svg>
+        <span>Vowels</span>
+      </button>
+
+      <button type="button" id="tab-btn-blends" class="nav-btn" data-tab="blends" role="tab" aria-selected="false" aria-controls="panel-blends">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+          <polyline points="2 17 12 22 22 17"></polyline>
+          <polyline points="2 12 12 17 22 12"></polyline>
+        </svg>
+        <span>Blends</span>
+      </button>
+
+      <button type="button" id="tab-btn-karaoke" class="nav-btn" data-tab="karaoke" role="tab" aria-selected="false" aria-controls="panel-karaoke">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13"></path>
+          <circle cx="6" cy="18" r="3"></circle>
+          <circle cx="18" cy="16" r="3"></circle>
+        </svg>
+        <span>Karaoke Read</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Word Breakdown Bottom Sheet -->
+  <div id="word-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="word-sheet-title">
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div id="word-sheet-content"></div>
+    </div>
+  </div>
+
+  <!-- Voice & PWA Guide Bottom Sheet (ⓘ button) -->
+  <div id="info-sheet" class="sheet-backdrop" role="dialog" aria-modal="true" aria-labelledby="info-sheet-title">
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-head">
+        <div>
+          <p class="section-eyebrow mb-0">Audio &amp; Home Screen</p>
+          <h2 id="info-sheet-title" class="section-heading mb-0">Southern Voice Setup</h2>
+        </div>
+        <button type="button" id="close-info-sheet" class="sheet-close" aria-label="Close voice guide">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <div class="voice-status-box">
+        <div>
+          <div class="voice-status-label">Active Speech Voice</div>
+          <div id="voice-status-name" class="voice-status-name">Checking voices…</div>
+        </div>
+        <button type="button" id="test-voice-btn" class="speak-pill">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          </svg>
+          Test
+        </button>
+      </div>
+
+      <div class="card card-compact card-tinted">
+        <h3 style="margin:0 0 8px; font-size:0.95rem;">iPhone &amp; iPad — Enable Natural "Linh" Voice</h3>
+        <ol class="info-list">
+          <li>Open <strong>Settings</strong> &gt; <strong>Accessibility</strong> &gt; <strong>Spoken Content</strong> &gt; <strong>Voices</strong>.</li>
+          <li>Tap <strong>Vietnamese</strong> and select <strong>Linh (Enhanced)</strong> or <strong>Linh</strong> (Southern accent).</li>
+          <li>Tap the cloud icon to download if needed, then reload Đọc Vui.</li>
+        </ol>
+      </div>
+
+      <div class="card card-compact card-tinted">
+        <h3 style="margin:0 0 8px; font-size:0.95rem;">Android — Enable Vietnamese Speech</h3>
+        <ol class="info-list">
+          <li>Open <strong>Settings</strong> &gt; <strong>System</strong> (or <strong>General Management</strong>) &gt; <strong>Text-to-speech output</strong>.</li>
+          <li>Choose <strong>Speech Services by Google</strong>, tap the gear icon &gt; <strong>Install voice data</strong> &gt; <strong>Vietnamese (Vietnam)</strong>.</li>
+        </ol>
+      </div>
+
+      <div class="card card-compact card-jade mb-0">
+        <h3 style="margin:0 0 6px; font-size:0.95rem;">Install as a Home Screen App</h3>
+        <p style="margin:0; font-size:0.84rem; color:var(--jade-dark); line-height:1.45;">
+          <strong>iPhone (Safari):</strong> Tap the <strong>Share</strong> button, then tap <strong>Add to Home Screen</strong>.<br>
+          <strong>Android (Chrome):</strong> Tap the <strong>⋮ menu</strong>, then tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts (ordered defer, zero build step, all relative ./ paths) -->
+  <script defer src="./js/storage.js"></script>
+  <script defer src="./js/phonetics.js"></script>
+  <script defer src="./js/data.js"></script>
+  <script defer src="./js/audio.js"></script>
+  <script defer src="./js/app.js"></script>
+</body>
+</html>

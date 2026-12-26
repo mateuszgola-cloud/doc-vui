@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#D95D39"/>
+      <stop offset="100%" stop-color="#EBA33E"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- Soundwaves Top -->
+  <path d="M196 154 C230 124, 282 124, 316 154" fill="none" stroke="#1F6F5B" stroke-width="14" stroke-linecap="round"/>
+  <path d="M214 176 C238 156, 274 156, 298 176" fill="none" stroke="#F6CA64" stroke-width="12" stroke-linecap="round"/>
+  <path d="M232 198 C246 186, 266 186, 280 198" fill="none" stroke="#1F6F5B" stroke-width="11" stroke-linecap="round"/>
+  <!-- Open Book & Lotus -->
+  <g fill="#FAF7F0" stroke="#D95D39" stroke-width="8" stroke-linejoin="round">
+    <path d="M116 206 C116 196, 128 190, 140 194 C188 208, 232 238, 256 276 C280 238, 324 208, 372 194 C384 190, 396 196, 396 206 L396 364 C396 374, 386 382, 374 380 C324 374, 282 384, 256 404 C230 384, 188 374, 138 380 C126 382, 116 374, 116 364 Z"/>
+    <path d="M150 174 C198 186, 236 218, 256 262 C276 218, 314 186, 362 174 L362 346 C318 346, 280 362, 256 386 C232 362, 194 346, 150 346 Z"/>
+    <!-- Center Lotus Petal -->
+    <path d="M256 232 C284 268, 290 318, 256 378 C222 318, 228 268, 256 232 Z" fill="#FAF7F0"/>
+  </g>
+</svg>
