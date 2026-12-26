@@ -141,18 +141,33 @@
         </button>
       </div>
 
-      <div class="voice-status-box">
-        <div>
-          <div class="voice-status-label">Active Speech Voice</div>
-          <div id="voice-status-name" class="voice-status-name">Checking voices…</div>
+      <div class="voice-status-box" style="flex-direction:column; align-items:stretch; gap:10px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px;">
+          <div style="min-width:0;">
+            <div class="voice-status-label">Active Speech Voice</div>
+            <div id="voice-status-name" class="voice-status-name">Checking voices…</div>
+            <div id="voice-diag-line" style="font-size:0.75rem; color:var(--ink-muted); margin-top:2px;">Tap Test to check audio</div>
+          </div>
+          <button type="button" id="test-voice-btn" class="speak-pill" style="flex-shrink:0;">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            </svg>
+            Test
+          </button>
         </div>
-        <button type="button" id="test-voice-btn" class="speak-pill">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-          </svg>
-          Test
-        </button>
+        <div>
+          <label for="voice-picker-select" class="voice-status-label" style="display:block; margin-bottom:4px;">Choose Voice (if silent on iPhone, try System Default)</label>
+          <select id="voice-picker-select" style="width:100%; min-height:40px; padding:6px 10px; border-radius:10px; border:1px solid var(--border-strong); background:var(--surface); font-size:0.86rem; font-weight:600;"></select>
+        </div>
+      </div>
+
+      <div class="card card-compact card-amber">
+        <h3 style="margin:0 0 6px; font-size:0.9rem; color:#6B4104;">No sound on iPhone? Quick Check</h3>
+        <ul class="info-list" style="color:#6B4104;">
+          <li><strong>Turn OFF Silent Mode</strong> (flip the side ringer switch or unmute the bell in Control Center) — iOS mutes web speech when Silent Mode is on!</li>
+          <li>Turn up media volume, and if you just downloaded <strong>Linh</strong>, force-close &amp; reopen Đọc Vui.</li>
+        </ul>
       </div>
 
       <div class="card card-compact card-tinted">

@@ -923,7 +923,7 @@
   /* =========================================================
      VOICE & INSTALL GUIDE MODAL (ⓘ)
      ========================================================= */
-  function openInfoSheet() {
+  function refreshVoiceSheetUI() {
     const status = Audio.getVoiceStatus();
     const statusEl = document.getElementById('voice-status-name');
     if (statusEl) {
@@ -931,6 +931,25 @@
         ? `${status.voiceName} ✓`
         : status.voiceName;
     }
+
+    const selectEl = document.getElementById('voice-picker-select');
+    if (selectEl) {
+      const options = [
+        `<option value="auto">Auto (Prefer Linh / Southern vi-VN)</option>`,
+        `<option value="system-default">System Default (vi-VN only — iOS fallback)</option>`
+      ];
+      (status.viVoices || []).forEach((v) => {
+        options.push(
+          `<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})</option>`
+        );
+      });
+      selectEl.innerHTML = options.join('');
+      selectEl.value = status.voicePref || 'auto';
+    }
+  }
+
+  function openInfoSheet() {
+    refreshVoiceSheetUI();
     document.getElementById('info-sheet').classList.add('is-open');
   }
 
@@ -956,11 +975,30 @@
       updateHeader();
     });
 
-    // Info modal open/close
+    // Info modal open/close & voice picker
     document.getElementById('info-guide-btn').addEventListener('click', openInfoSheet);
     document.getElementById('close-info-sheet').addEventListener('click', closeInfoSheet);
+    const voiceSelect = document.getElementById('voice-picker-select');
+    if (voiceSelect) {
+      voiceSelect.addEventListener('change', (e) => {
+        Audio.setVoicePref(e.target.value);
+        refreshVoiceSheetUI();
+        const diagEl = document.getElementById('voice-diag-line');
+        Audio.speak('Xin chào, tiếng Việt miền Nam!', {
+          onStatus: (msg) => {
+            if (diagEl) diagEl.textContent = msg;
+          }
+        });
+      });
+    }
     document.getElementById('test-voice-btn').addEventListener('click', () => {
-      Audio.speak('Chào bạn! Hôm nay mình cùng luyện đọc tiếng Việt miền Nam nha.');
+      const diagEl = document.getElementById('voice-diag-line');
+      if (diagEl) diagEl.textContent = 'Starting…';
+      Audio.speak('Chào bạn! Hôm nay mình cùng luyện đọc tiếng Việt miền Nam nha.', {
+        onStatus: (msg) => {
+          if (diagEl) diagEl.textContent = msg;
+        }
+      });
     });
 
     // Sheet backdrop clicks & Escape key

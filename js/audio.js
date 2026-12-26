@@ -2,34 +2,107 @@
   'use strict';
 
   const synth = 'speechSynthesis' in global ? global.speechSynthesis : null;
+  const VOICE_PREF_KEY = 'doc_vui_voice_pref_v1';
+
+  // Tiny 44-byte silent PCM WAV (data URI) to switch iOS AVAudioSession to playback
+  const SILENT_WAV_DATA_URI =
+    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
   let cachedVoices = [];
   let selectedVoice = null;
+  let voicePref = 'auto'; // 'auto' | 'system-default' | <voiceURI>
   let currentRate = 0.7;
   let activeUtterance = null;
   let karaokeTimer = null;
   let isPlayingKaraoke = false;
+  let sharedAudioCtx = null;
+  let silentAudioEl = null;
+  let sessionUnlocked = false;
+  let lastDiag = 'Idle';
 
-  function loadVoices() {
-    if (!synth) return [];
-    const list = synth.getVoices() || [];
-    if (list.length > 0) {
-      cachedVoices = list;
-      selectedVoice = pickBestVietnameseVoice(list);
-    }
-    return cachedVoices;
+  try {
+    voicePref = global.localStorage.getItem(VOICE_PREF_KEY) || 'auto';
+  } catch (_) {}
+
+  // Request playback audio session on iOS 17+ / iOS 26+ so audio works even with Silent Mode
+  function configureAudioSession() {
+    try {
+      if (global.navigator && global.navigator.audioSession) {
+        global.navigator.audioSession.type = 'playback';
+      }
+    } catch (_) {}
   }
 
-  function pickBestVietnameseVoice(voices) {
-    const viVoices = voices.filter((v) => {
+  function unlockIOSAudio() {
+    configureAudioSession();
+    try {
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      if (AudioCtx) {
+        if (!sharedAudioCtx) {
+          sharedAudioCtx = new AudioCtx();
+        }
+        if (sharedAudioCtx.state === 'suspended') {
+          sharedAudioCtx.resume().catch(() => {});
+        }
+        if (!sessionUnlocked) {
+          const buf = sharedAudioCtx.createBuffer(1, 1, 22050);
+          const src = sharedAudioCtx.createBufferSource();
+          src.buffer = buf;
+          src.connect(sharedAudioCtx.destination);
+          src.start(0);
+        }
+      }
+    } catch (_) {}
+
+    if (!sessionUnlocked) {
+      try {
+        if (!silentAudioEl) {
+          silentAudioEl = new global.Audio(SILENT_WAV_DATA_URI);
+          silentAudioEl.setAttribute('playsinline', '');
+          silentAudioEl.volume = 0.01;
+        }
+        const p = silentAudioEl.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch (_) {}
+      sessionUnlocked = true;
+    }
+  }
+
+  // Prime audio session on the first real user touch/click anywhere in the app
+  if (typeof global.addEventListener === 'function') {
+    const firstGestureUnlock = () => {
+      unlockIOSAudio();
+      loadVoices();
+    };
+    global.addEventListener('touchstart', firstGestureUnlock, { passive: true, once: true });
+    global.addEventListener('click', firstGestureUnlock, { passive: true, once: true });
+  }
+
+  function getVietnameseVoices() {
+    const all = synth ? synth.getVoices() || [] : [];
+    if (all.length > 0) cachedVoices = all;
+    return cachedVoices.filter((v) => {
       const lang = (v.lang || '').toLowerCase();
       const name = (v.name || '').toLowerCase();
       return lang.startsWith('vi') || name.includes('vietnam') || name.includes('linh');
     });
-    if (viVoices.length === 0) return null;
+  }
 
-    // 1. Prefer Apple's Southern Vietnamese "Linh" (Enhanced/Premium first)
+  function pickBestVietnameseVoice(viVoices) {
+    if (!viVoices || viVoices.length === 0) return null;
+
+    if (voicePref === 'system-default') {
+      return null;
+    }
+
+    if (voicePref && voicePref !== 'auto') {
+      const exact = viVoices.find((v) => v.voiceURI === voicePref || v.name === voicePref);
+      if (exact) return exact;
+    }
+
+    // 1. Prefer Apple's Southern Vietnamese "Linh" (Enhanced/Premium first, then standard Linh)
     const linhEnhanced = viVoices.find(
-      (v) => /linh/i.test(v.name) && /(enhanced|premium|siri)/i.test(v.name)
+      (v) => /linh/i.test(v.name) && /(enhanced|premium)/i.test(v.name)
     );
     if (linhEnhanced) return linhEnhanced;
 
@@ -45,13 +118,33 @@
     return viVN || viVoices[0];
   }
 
+  function loadVoices() {
+    if (!synth) return [];
+    const viVoices = getVietnameseVoices();
+    selectedVoice = pickBestVietnameseVoice(viVoices);
+    return cachedVoices;
+  }
+
   if (synth) {
+    configureAudioSession();
     loadVoices();
     if (typeof synth.addEventListener === 'function') {
       synth.addEventListener('voiceschanged', loadVoices);
     } else {
       synth.onvoiceschanged = loadVoices;
     }
+  }
+
+  function setVoicePref(pref) {
+    voicePref = pref || 'auto';
+    try {
+      global.localStorage.setItem(VOICE_PREF_KEY, voicePref);
+    } catch (_) {}
+    loadVoices();
+  }
+
+  function getVoicePref() {
+    return voicePref;
   }
 
   function setRate(rate) {
@@ -68,24 +161,60 @@
         supported: false,
         voiceName: 'Speech API unavailable',
         isLinh: false,
-        hasVietnamese: false
+        hasVietnamese: false,
+        viVoices: [],
+        voicePref,
+        lastDiag
       };
     }
-    loadVoices();
+    const viVoices = getVietnameseVoices();
+    selectedVoice = pickBestVietnameseVoice(viVoices);
+
+    if (voicePref === 'system-default') {
+      return {
+        supported: true,
+        voiceName: 'iOS / System Default (vi-VN)',
+        isLinh: false,
+        hasVietnamese: viVoices.length > 0,
+        viVoices,
+        voicePref,
+        lastDiag
+      };
+    }
+
     if (!selectedVoice) {
       return {
         supported: true,
         voiceName: 'System default (vi-VN)',
         isLinh: false,
-        hasVietnamese: false
+        hasVietnamese: false,
+        viVoices,
+        voicePref,
+        lastDiag
       };
     }
     return {
       supported: true,
       voiceName: `${selectedVoice.name} (${selectedVoice.lang})`,
       isLinh: /linh/i.test(selectedVoice.name),
-      hasVietnamese: true
+      hasVietnamese: true,
+      viVoices,
+      voicePref,
+      lastDiag
     };
+  }
+
+  function cancelIfBusy() {
+    if (!synth) return;
+    try {
+      // On iOS Safari/PWA, calling cancel() when idle can silence the next speak() call.
+      if (synth.speaking || synth.pending) {
+        synth.cancel();
+      }
+      if (synth.paused) {
+        synth.resume();
+      }
+    } catch (_) {}
   }
 
   function stop() {
@@ -94,48 +223,112 @@
       clearTimeout(karaokeTimer);
       karaokeTimer = null;
     }
-    if (synth) {
-      try {
-        synth.cancel();
-      } catch (_) {}
-    }
+    cancelIfBusy();
     activeUtterance = null;
+  }
+
+  function buildUtterance(text, rate, useVoiceObj) {
+    // Strip angle brackets that can trigger an iOS 26 Apple TTS freeze bug
+    const safeText = String(text || '').replace(/[<>]/g, '').trim();
+    const utter = new SpeechSynthesisUtterance(safeText);
+    utter.lang = 'vi-VN';
+    utter.rate = typeof rate === 'number' ? rate : currentRate;
+    utter.pitch = 1.0;
+    utter.volume = 1.0;
+    if (useVoiceObj) {
+      utter.voice = useVoiceObj;
+    }
+    return utter;
   }
 
   function speak(text, options) {
     const opts = options || {};
-    stop();
+    unlockIOSAudio();
+
+    isPlayingKaraoke = false;
+    if (karaokeTimer) {
+      clearTimeout(karaokeTimer);
+      karaokeTimer = null;
+    }
+    cancelIfBusy();
+
     if (!synth || !text) {
       if (opts.onEnd) opts.onEnd();
       return false;
     }
 
     loadVoices();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = 'vi-VN';
-    utter.rate = typeof opts.rate === 'number' ? opts.rate : currentRate;
-    utter.pitch = 1.0;
-    if (selectedVoice) {
-      utter.voice = selectedVoice;
+    const rate = typeof opts.rate === 'number' ? opts.rate : currentRate;
+    const primaryVoice = voicePref === 'system-default' ? null : selectedVoice;
+
+    function attemptSpeak(voiceToUse, allowFallback) {
+      const utter = buildUtterance(text, rate, voiceToUse);
+      activeUtterance = utter;
+      let started = false;
+      let settled = false;
+      let startWatchdog = null;
+
+      const finish = (diagMsg) => {
+        if (settled) return;
+        settled = true;
+        if (startWatchdog) clearTimeout(startWatchdog);
+        lastDiag = diagMsg;
+        if (activeUtterance === utter) activeUtterance = null;
+        if (opts.onStatus) opts.onStatus(diagMsg);
+        if (opts.onEnd) opts.onEnd();
+      };
+
+      utter.onstart = () => {
+        started = true;
+        if (startWatchdog) clearTimeout(startWatchdog);
+        lastDiag = voiceToUse ? `Speaking (${voiceToUse.name})` : 'Speaking (vi-VN default)';
+        if (opts.onStatus) opts.onStatus(lastDiag);
+      };
+
+      utter.onend = () => {
+        finish('Played ✓');
+      };
+
+      utter.onerror = (ev) => {
+        const errCode = ev && ev.error ? ev.error : 'unknown';
+        // If explicit voice failed on iOS, automatically retry once using lang-only default
+        if (allowFallback && voiceToUse && errCode !== 'canceled' && errCode !== 'interrupted') {
+          if (startWatchdog) clearTimeout(startWatchdog);
+          settled = true;
+          lastDiag = `Voice fallback (${errCode})…`;
+          if (opts.onStatus) opts.onStatus(lastDiag);
+          attemptSpeak(null, false);
+          return;
+        }
+        finish(errCode === 'canceled' || errCode === 'interrupted' ? 'Stopped' : `Error: ${errCode}`);
+      };
+
+      // If an explicit iOS voice hangs without starting, retry once with lang='vi-VN' only
+      if (allowFallback && voiceToUse) {
+        startWatchdog = setTimeout(() => {
+          if (!started && !settled && activeUtterance === utter) {
+            try {
+              synth.cancel();
+            } catch (_) {}
+            settled = true;
+            lastDiag = 'Retrying default vi-VN voice…';
+            if (opts.onStatus) opts.onStatus(lastDiag);
+            attemptSpeak(null, false);
+          }
+        }, 900);
+      }
+
+      try {
+        if (synth.paused) synth.resume();
+        synth.speak(utter);
+        return true;
+      } catch (err) {
+        finish(`Error: ${err && err.message ? err.message : 'speak failed'}`);
+        return false;
+      }
     }
 
-    activeUtterance = utter;
-    utter.onend = () => {
-      if (activeUtterance === utter) activeUtterance = null;
-      if (opts.onEnd) opts.onEnd();
-    };
-    utter.onerror = () => {
-      if (activeUtterance === utter) activeUtterance = null;
-      if (opts.onEnd) opts.onEnd();
-    };
-
-    try {
-      synth.speak(utter);
-      return true;
-    } catch (_) {
-      if (opts.onEnd) opts.onEnd();
-      return false;
-    }
+    return attemptSpeak(primaryVoice, Boolean(primaryVoice));
   }
 
   /**
@@ -144,6 +337,7 @@
    * timer fallback so Android Chrome & iOS Safari always highlight every word smoothly.
    */
   function speakKaraokeSentences(sentences, callbacks) {
+    unlockIOSAudio();
     stop();
     if (!sentences || !sentences.length) return;
 
@@ -197,7 +391,6 @@
       }
 
       if (!synth) {
-        // Pure timer fallback if speechSynthesis unavailable
         stepFallback();
         const totalEst = tokens.length * baseMsPerWord + 500;
         karaokeTimer = setTimeout(() => playSentence(sIdx + 1), totalEst);
@@ -205,11 +398,8 @@
       }
 
       loadVoices();
-      const utter = new SpeechSynthesisUtterance(sentence.vi);
-      utter.lang = 'vi-VN';
-      utter.rate = currentRate;
-      utter.pitch = 1.0;
-      if (selectedVoice) utter.voice = selectedVoice;
+      const useVoice = voicePref === 'system-default' ? null : selectedVoice;
+      const utter = buildUtterance(sentence.vi, currentRate, useVoice);
       activeUtterance = utter;
 
       utter.onstart = () => {
@@ -225,9 +415,9 @@
             clearTimeout(karaokeTimer);
             karaokeTimer = null;
           }
-          const match = ranges.find(
-            (r) => ev.charIndex >= r.start && ev.charIndex <= r.end
-          ) || ranges.find((r) => r.start >= ev.charIndex);
+          const match =
+            ranges.find((r) => ev.charIndex >= r.start && ev.charIndex <= r.end) ||
+            ranges.find((r) => r.start >= ev.charIndex);
           if (match) {
             onHighlight(sIdx, match.idx);
           }
@@ -243,7 +433,7 @@
           karaokeTimer = null;
         }
         if (!isPlayingKaraoke) return;
-        karaokeTimer = setTimeout(() => playSentence(sIdx + 1), 320);
+        karaokeTimer = setTimeout(() => playSentence(sIdx + 1), 280);
       };
 
       utter.onend = advance;
@@ -257,6 +447,7 @@
       }, 280);
 
       try {
+        if (synth.paused) synth.resume();
         synth.speak(utter);
       } catch (_) {
         advance();
@@ -266,12 +457,12 @@
     playSentence(startSentenceIdx);
   }
 
-  // Gentle tactile success chime via Web Audio API
+  // Gentle tactile success chime via shared singleton AudioContext
   function playChime(type) {
     try {
-      const AudioCtx = global.AudioContext || global.webkitAudioContext;
-      if (!AudioCtx) return;
-      const ctx = new AudioCtx();
+      unlockIOSAudio();
+      if (!sharedAudioCtx) return;
+      const ctx = sharedAudioCtx;
       const now = ctx.currentTime;
       const notes = type === 'celebrate' ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880];
 
@@ -297,9 +488,12 @@
     stop,
     setRate,
     getRate,
+    setVoicePref,
+    getVoicePref,
     getVoiceStatus,
     speakKaraokeSentences,
     playChime,
+    unlockIOSAudio,
     isPlaying: () => isPlayingKaraoke
   };
 })(window);
