@@ -4,27 +4,20 @@
   const synth = 'speechSynthesis' in global ? global.speechSynthesis : null;
   const VOICE_PREF_KEY = 'doc_vui_voice_pref_v1';
 
-  // Tiny 44-byte silent PCM WAV (data URI) to switch iOS AVAudioSession to playback
-  const SILENT_WAV_DATA_URI =
-    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-
   let cachedVoices = [];
-  let selectedVoice = null;
   let voicePref = 'auto'; // 'auto' | 'system-default' | <voiceURI>
   let currentRate = 0.7;
   let activeUtterance = null;
   let karaokeTimer = null;
   let isPlayingKaraoke = false;
   let sharedAudioCtx = null;
-  let silentAudioEl = null;
-  let sessionUnlocked = false;
-  let lastDiag = 'Idle';
+  let lastDiag = 'Tap Test to check audio';
 
   try {
     voicePref = global.localStorage.getItem(VOICE_PREF_KEY) || 'auto';
   } catch (_) {}
 
-  // Request playback audio session on iOS 17+ / iOS 26+ so audio works even with Silent Mode
+  // Request playback audio session on iOS 17+ / iOS 26+ without conflicting HTMLAudio elements
   function configureAudioSession() {
     try {
       if (global.navigator && global.navigator.audioSession) {
@@ -33,63 +26,23 @@
     } catch (_) {}
   }
 
-  function unlockIOSAudio() {
-    configureAudioSession();
-    try {
-      const AudioCtx = global.AudioContext || global.webkitAudioContext;
-      if (AudioCtx) {
-        if (!sharedAudioCtx) {
-          sharedAudioCtx = new AudioCtx();
-        }
-        if (sharedAudioCtx.state === 'suspended') {
-          sharedAudioCtx.resume().catch(() => {});
-        }
-        if (!sessionUnlocked) {
-          const buf = sharedAudioCtx.createBuffer(1, 1, 22050);
-          const src = sharedAudioCtx.createBufferSource();
-          src.buffer = buf;
-          src.connect(sharedAudioCtx.destination);
-          src.start(0);
-        }
-      }
-    } catch (_) {}
+  configureAudioSession();
 
-    if (!sessionUnlocked) {
-      try {
-        if (!silentAudioEl) {
-          silentAudioEl = new global.Audio(SILENT_WAV_DATA_URI);
-          silentAudioEl.setAttribute('playsinline', '');
-          silentAudioEl.volume = 0.01;
-        }
-        const p = silentAudioEl.play();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      } catch (_) {}
-      sessionUnlocked = true;
-    }
-  }
-
-  // Prime audio session on the first real user touch/click anywhere in the app
-  if (typeof global.addEventListener === 'function') {
-    const firstGestureUnlock = () => {
-      unlockIOSAudio();
-      loadVoices();
-    };
-    global.addEventListener('touchstart', firstGestureUnlock, { passive: true, once: true });
-    global.addEventListener('click', firstGestureUnlock, { passive: true, once: true });
-  }
-
-  function getVietnameseVoices() {
-    const all = synth ? synth.getVoices() || [] : [];
-    if (all.length > 0) cachedVoices = all;
-    return cachedVoices.filter((v) => {
+  function getFreshVietnameseVoices() {
+    if (!synth) return [];
+    const list = synth.getVoices() || [];
+    if (list.length > 0) cachedVoices = list;
+    const source = list.length > 0 ? list : cachedVoices;
+    return source.filter((v) => {
       const lang = (v.lang || '').toLowerCase();
       const name = (v.name || '').toLowerCase();
       return lang.startsWith('vi') || name.includes('vietnam') || name.includes('linh');
     });
   }
 
-  function pickBestVietnameseVoice(viVoices) {
-    if (!viVoices || viVoices.length === 0) return null;
+  function pickFreshVietnameseVoice() {
+    const viVoices = getFreshVietnameseVoices();
+    if (viVoices.length === 0) return null;
 
     if (voicePref === 'system-default') {
       return null;
@@ -118,20 +71,12 @@
     return viVN || viVoices[0];
   }
 
-  function loadVoices() {
-    if (!synth) return [];
-    const viVoices = getVietnameseVoices();
-    selectedVoice = pickBestVietnameseVoice(viVoices);
-    return cachedVoices;
-  }
-
   if (synth) {
-    configureAudioSession();
-    loadVoices();
+    getFreshVietnameseVoices();
     if (typeof synth.addEventListener === 'function') {
-      synth.addEventListener('voiceschanged', loadVoices);
+      synth.addEventListener('voiceschanged', getFreshVietnameseVoices);
     } else {
-      synth.onvoiceschanged = loadVoices;
+      synth.onvoiceschanged = getFreshVietnameseVoices;
     }
   }
 
@@ -140,7 +85,6 @@
     try {
       global.localStorage.setItem(VOICE_PREF_KEY, voicePref);
     } catch (_) {}
-    loadVoices();
   }
 
   function getVoicePref() {
@@ -167,13 +111,13 @@
         lastDiag
       };
     }
-    const viVoices = getVietnameseVoices();
-    selectedVoice = pickBestVietnameseVoice(viVoices);
+    const viVoices = getFreshVietnameseVoices();
+    const chosen = pickFreshVietnameseVoice();
 
     if (voicePref === 'system-default') {
       return {
         supported: true,
-        voiceName: 'iOS / System Default (vi-VN)',
+        voiceName: `System Default (vi-VN) · ${viVoices.length} vi voices`,
         isLinh: false,
         hasVietnamese: viVoices.length > 0,
         viVoices,
@@ -182,7 +126,7 @@
       };
     }
 
-    if (!selectedVoice) {
+    if (!chosen) {
       return {
         supported: true,
         voiceName: 'System default (vi-VN)',
@@ -195,8 +139,8 @@
     }
     return {
       supported: true,
-      voiceName: `${selectedVoice.name} (${selectedVoice.lang})`,
-      isLinh: /linh/i.test(selectedVoice.name),
+      voiceName: `${chosen.name} (${chosen.lang})`,
+      isLinh: /linh/i.test(chosen.name),
       hasVietnamese: true,
       viVoices,
       voicePref,
@@ -207,7 +151,7 @@
   function cancelIfBusy() {
     if (!synth) return;
     try {
-      // On iOS Safari/PWA, calling cancel() when idle can silence the next speak() call.
+      // Only cancel when actually speaking/pending — calling cancel() when idle can silence iOS WebKit
       if (synth.speaking || synth.pending) {
         synth.cancel();
       }
@@ -228,7 +172,6 @@
   }
 
   function buildUtterance(text, rate, useVoiceObj) {
-    // Strip angle brackets that can trigger an iOS 26 Apple TTS freeze bug
     const safeText = String(text || '').replace(/[<>]/g, '').trim();
     const utter = new SpeechSynthesisUtterance(safeText);
     utter.lang = 'vi-VN';
@@ -243,7 +186,7 @@
 
   function speak(text, options) {
     const opts = options || {};
-    unlockIOSAudio();
+    configureAudioSession();
 
     isPlayingKaraoke = false;
     if (karaokeTimer) {
@@ -257,9 +200,8 @@
       return false;
     }
 
-    loadVoices();
     const rate = typeof opts.rate === 'number' ? opts.rate : currentRate;
-    const primaryVoice = voicePref === 'system-default' ? null : selectedVoice;
+    const primaryVoice = voicePref === 'system-default' ? null : pickFreshVietnameseVoice();
 
     function attemptSpeak(voiceToUse, allowFallback) {
       const utter = buildUtterance(text, rate, voiceToUse);
@@ -281,29 +223,27 @@
       utter.onstart = () => {
         started = true;
         if (startWatchdog) clearTimeout(startWatchdog);
-        lastDiag = voiceToUse ? `Speaking (${voiceToUse.name})` : 'Speaking (vi-VN default)';
+        lastDiag = voiceToUse ? `Speaking: ${voiceToUse.name}` : 'Speaking: vi-VN default';
         if (opts.onStatus) opts.onStatus(lastDiag);
       };
 
       utter.onend = () => {
-        finish('Played ✓');
+        finish(started ? 'Played ✓ (onstart + onend)' : 'Ended immediately (no audio started)');
       };
 
       utter.onerror = (ev) => {
         const errCode = ev && ev.error ? ev.error : 'unknown';
-        // If explicit voice failed on iOS, automatically retry once using lang-only default
         if (allowFallback && voiceToUse && errCode !== 'canceled' && errCode !== 'interrupted') {
           if (startWatchdog) clearTimeout(startWatchdog);
           settled = true;
-          lastDiag = `Voice fallback (${errCode})…`;
+          lastDiag = `Voice error (${errCode}), trying vi-VN default…`;
           if (opts.onStatus) opts.onStatus(lastDiag);
           attemptSpeak(null, false);
           return;
         }
-        finish(errCode === 'canceled' || errCode === 'interrupted' ? 'Stopped' : `Error: ${errCode}`);
+        finish(errCode === 'canceled' || errCode === 'interrupted' ? 'Stopped' : `Speech error: ${errCode}`);
       };
 
-      // If an explicit iOS voice hangs without starting, retry once with lang='vi-VN' only
       if (allowFallback && voiceToUse) {
         startWatchdog = setTimeout(() => {
           if (!started && !settled && activeUtterance === utter) {
@@ -311,7 +251,7 @@
               synth.cancel();
             } catch (_) {}
             settled = true;
-            lastDiag = 'Retrying default vi-VN voice…';
+            lastDiag = 'No onstart — retrying vi-VN default…';
             if (opts.onStatus) opts.onStatus(lastDiag);
             attemptSpeak(null, false);
           }
@@ -323,7 +263,7 @@
         synth.speak(utter);
         return true;
       } catch (err) {
-        finish(`Error: ${err && err.message ? err.message : 'speak failed'}`);
+        finish(`Exception: ${err && err.message ? err.message : 'speak failed'}`);
         return false;
       }
     }
@@ -331,13 +271,8 @@
     return attemptSpeak(primaryVoice, Boolean(primaryVoice));
   }
 
-  /**
-   * Speaks a passage sentence-by-sentence with smooth karaoke word highlighting.
-   * Uses native Web Speech `onboundary` when available, paired with a calibrated
-   * timer fallback so Android Chrome & iOS Safari always highlight every word smoothly.
-   */
   function speakKaraokeSentences(sentences, callbacks) {
-    unlockIOSAudio();
+    configureAudioSession();
     stop();
     if (!sentences || !sentences.length) return;
 
@@ -359,7 +294,6 @@
       const sentence = sentences[sIdx];
       const tokens = sentence.vi.split(/\s+/).filter(Boolean);
 
-      // Compute char ranges for native boundary mapping
       const ranges = [];
       let cursor = 0;
       tokens.forEach((tok, idx) => {
@@ -370,7 +304,6 @@
         cursor = end;
       });
 
-      // Fallback calibrated highlight schedule
       let usedNativeBoundary = false;
       let fallbackIdx = 0;
       const baseMsPerWord = currentRate <= 0.75 ? 520 : 340;
@@ -397,8 +330,7 @@
         return;
       }
 
-      loadVoices();
-      const useVoice = voicePref === 'system-default' ? null : selectedVoice;
+      const useVoice = voicePref === 'system-default' ? null : pickFreshVietnameseVoice();
       const utter = buildUtterance(sentence.vi, currentRate, useVoice);
       activeUtterance = utter;
 
@@ -439,7 +371,6 @@
       utter.onend = advance;
       utter.onerror = advance;
 
-      // Safety kick in case a browser doesn't fire onstart immediately
       karaokeTimer = setTimeout(() => {
         if (isPlayingKaraoke && fallbackIdx === 0 && !usedNativeBoundary) {
           stepFallback();
@@ -457,29 +388,43 @@
     playSentence(startSentenceIdx);
   }
 
-  // Gentle tactile success chime via shared singleton AudioContext
   function playChime(type) {
     try {
-      unlockIOSAudio();
-      if (!sharedAudioCtx) return;
+      configureAudioSession();
+      const AudioCtx = global.AudioContext || global.webkitAudioContext;
+      if (!AudioCtx) return false;
+      if (!sharedAudioCtx) {
+        sharedAudioCtx = new AudioCtx();
+      }
+      if (sharedAudioCtx.state === 'suspended') {
+        sharedAudioCtx.resume().catch(() => {});
+      }
       const ctx = sharedAudioCtx;
       const now = ctx.currentTime;
-      const notes = type === 'celebrate' ? [523.25, 659.25, 783.99, 1046.5] : [587.33, 880];
+      const notes =
+        type === 'celebrate'
+          ? [523.25, 659.25, 783.99, 1046.5]
+          : type === 'beep'
+          ? [660, 880]
+          : [587.33, 880];
 
       notes.forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now + i * 0.08);
-        gain.gain.setValueAtTime(0.001, now + i * 0.08);
-        gain.gain.exponentialRampToValueAtTime(0.08, now + i * 0.08 + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.08 + 0.28);
+        osc.frequency.setValueAtTime(freq, now + i * 0.09);
+        gain.gain.setValueAtTime(0.001, now + i * 0.09);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + i * 0.09 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.28);
         osc.connect(gain);
         gain.connect(ctx.destination);
-        osc.start(now + i * 0.08);
-        osc.stop(now + i * 0.08 + 0.3);
+        osc.start(now + i * 0.09);
+        osc.stop(now + i * 0.09 + 0.3);
       });
-    } catch (_) {}
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   global.DocVui = global.DocVui || {};
@@ -493,7 +438,6 @@
     getVoiceStatus,
     speakKaraokeSentences,
     playChime,
-    unlockIOSAudio,
     isPlaying: () => isPlayingKaraoke
   };
 })(window);

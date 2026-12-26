@@ -991,6 +991,18 @@
         });
       });
     }
+    const beepBtn = document.getElementById('test-beep-btn');
+    if (beepBtn) {
+      beepBtn.addEventListener('click', () => {
+        const ok = Audio.playChime('beep');
+        const diagEl = document.getElementById('voice-diag-line');
+        if (diagEl) {
+          diagEl.textContent = ok
+            ? 'Beep sent — if silent, turn OFF iPhone Silent Mode!'
+            : 'Web Audio unavailable';
+        }
+      });
+    }
     document.getElementById('test-voice-btn').addEventListener('click', () => {
       const diagEl = document.getElementById('voice-diag-line');
       if (diagEl) diagEl.textContent = 'Starting…';
@@ -1000,6 +1012,20 @@
         }
       });
     });
+
+    const reloadAppBtn = document.getElementById('reload-app-btn');
+    if (reloadAppBtn) {
+      reloadAppBtn.addEventListener('click', () => {
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker
+            .getRegistrations()
+            .then((regs) => Promise.all(regs.map((r) => r.update())))
+            .finally(() => window.location.reload());
+        } else {
+          window.location.reload();
+        }
+      });
+    }
 
     // Sheet backdrop clicks & Escape key
     document.getElementById('info-sheet').addEventListener('click', (e) => {
@@ -1243,10 +1269,22 @@
      ========================================================= */
   function registerServiceWorker() {
     if ('serviceWorker' in navigator) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      let reloading = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !reloading) {
+          reloading = true;
+          window.location.reload();
+        }
+      });
+
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {
-          // Silently ignore if served in an environment without SW support
-        });
+        navigator.serviceWorker
+          .register('./sw.js')
+          .then((reg) => reg.update().catch(() => {}))
+          .catch(() => {
+            // Silently ignore if served in an environment without SW support
+          });
       });
     }
   }

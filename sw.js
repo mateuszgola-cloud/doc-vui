@@ -1,4 +1,4 @@
-const CACHE_NAME = 'doc-vui-v3';
+const CACHE_NAME = 'doc-vui-v4';
 
 const APP_SHELL_ASSETS = [
   './',
@@ -48,29 +48,51 @@ self.addEventListener('fetch', (event) => {
 
   if (!isSameOrigin && !isGoogleFont) return;
 
-  event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      const fetchPromise = fetch(event.request)
+  const isCodeOrDoc =
+    isSameOrigin &&
+    (event.request.mode === 'navigate' ||
+      url.pathname.endsWith('/') ||
+      url.pathname.endsWith('.html') ||
+      url.pathname.endsWith('.js') ||
+      url.pathname.endsWith('.css') ||
+      url.pathname.endsWith('.json'));
+
+  // Network-first for HTML/JS/CSS so iOS PWAs receive updates immediately while staying offline-capable
+  if (isCodeOrDoc) {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-cache' })
         .then((networkResponse) => {
-          if (
-            networkResponse &&
-            (networkResponse.status === 200 || networkResponse.type === 'opaque')
-          ) {
-            const responseClone = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put(event.request, responseClone);
-            });
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
           }
           return networkResponse;
         })
-        .catch(() => {
-          if (event.request.mode === 'navigate') {
-            return caches.match('./index.html');
-          }
-          return cachedResponse;
-        });
+        .catch(() =>
+          caches.match(event.request).then((cached) => {
+            if (cached) return cached;
+            if (event.request.mode === 'navigate') return caches.match('./index.html');
+            return undefined;
+          })
+        )
+    );
+    return;
+  }
 
-      return cachedResponse || fetchPromise;
+  // Cache-first for icons and fonts
+  event.respondWith(
+    caches.match(event.request).then((cachedResponse) => {
+      if (cachedResponse) return cachedResponse;
+      return fetch(event.request).then((networkResponse) => {
+        if (
+          networkResponse &&
+          (networkResponse.status === 200 || networkResponse.type === 'opaque')
+        ) {
+          const clone = networkResponse.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return networkResponse;
+      });
     })
   );
 });
